@@ -1,0 +1,17 @@
+# Licensed under the terms of the ps2sdk LICENSE file.
+
+EE_BIN = custom_startup.elf
+EE_OBJS = main.o
+EE_CFLAGS = -Wall -Werror
+
+all: $(EE_BIN) check
+
+.PHONY: check clean
+check:
+	PS2SDK="$(PS2SDK)" sh check.sh
+
+clean:
+	rm -f $(EE_BIN) $(EE_OBJS)
+
+include $(PS2SDK)/samples/Makefile.pref
+include $(PS2SDK)/samples/Makefile.eeglobal

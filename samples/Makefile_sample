@@ -24,6 +24,7 @@ SUBDIRS += kernel/timer_alarm_sleep
 SUBDIRS += kernel/timer_alarm_stop
 SUBDIRS += kernel/noPatchedHelloWorld
 SUBDIRS += kernel/nanoHelloWorld
+SUBDIRS += libcglue/custom_startup
 SUBDIRS += libcglue/regress
 SUBDIRS += libcglue/mem_test
 SUBDIRS += libcglue/nanosleep
