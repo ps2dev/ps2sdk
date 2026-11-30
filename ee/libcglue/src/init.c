@@ -46,13 +46,17 @@ void __gprof_cleanup();
 #endif
 
 #ifdef F___libpthreadglue_init
+/* Custom startup code may not provide the standard crt0 termination hook. */
+extern void _exit(int status) __attribute__((weak, noreturn));
 /* Note: This function is being called from __libcglue_init.
 * It is a weak function because can be override by user program
 */
 __attribute__((weak))
-void __libpthreadglue_init()
+void __libpthreadglue_init(void)
 {
-    if (!pthread_init())
+    /* Preserve the legacy void hook if no termination hook is supplied.
+     * Custom runtimes can check pthread_init() directly. */
+    if (!pthread_init() && _exit)
         _exit(EXIT_FAILURE);
 }
 #else
