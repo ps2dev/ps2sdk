@@ -173,11 +173,11 @@ out:
 #endif
 
 #ifdef F_sif_cmd_main
-static u8 pktbuf[CMD_PACKET_MAX] __attribute__((aligned(64)));
+static u8 pktbuf[CMD_PACKET_MAX] __attribute__((aligned(64))) __attribute__((no_reorder));
 /* Define this so that in the unlikely case another SIF implementation decides
    to use it, it won't crash.  Otherwise unused.  */
-static u8 sif_unused[64] __attribute__((aligned(64)));
-
+static u8 sif_unused[64] __attribute__((aligned(64))) __attribute__((no_reorder));
+static struct ca_pkt sif_cmd_ca_pkt __attribute__((aligned(64))) __attribute__((no_reorder));
 static int sif0_id __attribute__((no_reorder));
 struct cmd_data _sif_cmd_data __attribute__((no_reorder));
 static SifCmdSysHandlerData_t sys_cmd_handlers[SYS_CMD_HANDLER_MAX] __attribute__((no_reorder));
@@ -214,7 +214,6 @@ static void set_sreg(void *packet, void *harg)
 
 void sceSifInitCmd(void)
 {
-    static struct ca_pkt packet __attribute((aligned(64)));
     int i;
     if (HasIopRebootedSinceLastCall())
         sceSifExitCmd();
@@ -263,8 +262,8 @@ void sceSifInitCmd(void)
     if (_sif_cmd_data.iopbuf) {
         /* IOP SIF CMD is already initialized, so give it our new
            receive address.  */
-        packet.buf = _sif_cmd_data.pktbuf;
-        sceSifSendCmd(SIF_CMD_CHANGE_SADDR, &packet, sizeof packet, NULL, NULL, 0);
+        sif_cmd_ca_pkt.buf = _sif_cmd_data.pktbuf;
+        sceSifSendCmd(SIF_CMD_CHANGE_SADDR, &sif_cmd_ca_pkt, sizeof(sif_cmd_ca_pkt), NULL, NULL, 0);
     } else {
         /* Sync with the IOP side's SIFCMD implementation. */
         while (!(sceSifGetReg(SIF_REG_SMFLAG) & SIF_STAT_CMDINIT))
@@ -275,9 +274,9 @@ void sceSifInitCmd(void)
         /* See the note above about struct cmd_data, and the use of
            this register.  */
         sceSifSetReg(SIF_SYSREG_MAINADDR, (u32)&_sif_cmd_data);
-        packet.header.opt = 0; // SIFCMD initialization on the IOP (opt = 0)
-        packet.buf        = _sif_cmd_data.pktbuf;
-        sceSifSendCmd(SIF_CMD_INIT_CMD, &packet, sizeof packet, NULL, NULL, 0);
+        sif_cmd_ca_pkt.header.opt = 0; // SIFCMD initialization on the IOP (opt = 0)
+        sif_cmd_ca_pkt.buf        = _sif_cmd_data.pktbuf;
+        sceSifSendCmd(SIF_CMD_INIT_CMD, &sif_cmd_ca_pkt, sizeof(sif_cmd_ca_pkt), NULL, NULL, 0);
     }
 }
 
