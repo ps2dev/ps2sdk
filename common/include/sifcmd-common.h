@@ -73,6 +73,7 @@ typedef struct t_SifCmdSysHandlerData
 {
     SifCmdHandler_t handler;
     void *harg;
+    /* The following member was added in SDK 2.8.0 */
     void *unknown08;
 } SifCmdSysHandlerData_t;
 
