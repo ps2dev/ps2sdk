@@ -26,7 +26,8 @@ SUBDIRS = \
 	startup \
 	system \
 	tcpip \
-	usb
+	usb \
+	utility
 
 include $(PS2SDKSRC)/Defs.make
 include $(PS2SDKSRC)/Rules.make
