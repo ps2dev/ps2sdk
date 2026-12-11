@@ -40,12 +40,17 @@ int part_connect_mbr(struct block_device *bd)
     int mountCount = 0;
     int partIndex;
     int valid_partitions;
+    int apa_disk;
+    int apa_connected = 0;
 
     M_DEBUG("%s\n", __func__);
 
     // Filter out any block device where sectorOffset != 0, as this will be a block device for a file system partition and not
     // the raw device.
     if (bd->sectorOffset != 0)
+        return rval;
+    // Nor a partition block device: the one of an APA jail entry (below) starts at sector 0 too.
+    if (bd->parNr != 0)
         return rval;
 
     // Allocate memory for MBR partition sector.
@@ -95,6 +100,10 @@ int part_connect_mbr(struct block_device *bd)
 
     M_PRINTF("Found MBR disk\n");
 
+    // Sector 0 of a PS2 HDD is the APA header of __mbr: magic "APA\0" at offset 4
+    apa_disk = pMbrBlock->bootstrap_code1[4] == 'A' && pMbrBlock->bootstrap_code1[5] == 'P' &&
+               pMbrBlock->bootstrap_code1[6] == 'A' && pMbrBlock->bootstrap_code1[7] == 0;
+
     // Loop and parse the primary partition entries in the MBR block.
     for (int i = 0; i < 4; i++)
     {
@@ -127,6 +136,16 @@ int part_connect_mbr(struct block_device *bd)
         g_part_bd[partIndex].sectorSize   = bd->sectorSize;
         g_part_bd[partIndex].sectorOffset = bd->sectorOffset + (u64)pMbrBlock->primary_partitions[i].first_lba;
         g_part_bd[partIndex].sectorCount  = pMbrBlock->primary_partitions[i].sector_count;
+        // APA jail: the first 0x17 entry of a PS2 HDD whose sector 0 is also the APA header (an MBR added next to
+        // APA, e.g. for an exFAT partition) covers the APA area, but APA starts at sector 0, not at the entry's
+        // first LBA. Give that block device the whole disk, so that ps2hdd-bdm finds APA (otherwise it gets the
+        // disk shifted and hdd0: never mounts). Further 0x17 entries and 0x17 on other disks (hidden NTFS) are
+        // connected as usual.
+        if (apa_disk && !apa_connected && pMbrBlock->primary_partitions[i].partition_type == 0x17) {
+            g_part_bd[partIndex].sectorOffset = bd->sectorOffset;
+            g_part_bd[partIndex].sectorCount  = bd->sectorCount;
+            apa_connected = 1;
+        }
         bdm_connect_bd(&g_part_bd[partIndex]);
         mountCount++;
     }
