@@ -31,6 +31,7 @@ typedef struct sif_cmd_data_
 	int m_ef;
 	void (*m_sif_1_callback)(void *userdata);
 	void *m_sif_1_callback_userdata;
+	int m_unused;
 	SifCmdSysHandlerData_t m_sys_cmd_handler_handler[32];
 	unsigned int m_soft_reg[32];
 } __attribute__((aligned(16))) sif_cmd_data_t;
@@ -41,9 +42,9 @@ typedef struct t_SifCmdChgAddrData
 	u32 m_newaddr;
 } SifCmdChgAddrData_t;
 
-static sif_cmd_data_t g_sif_cmd_data_table;
-static u8 g_sif_pckt_buffer[0x80] __attribute__((aligned(16)));
-static u8 g_sif_sys_buffer[0x40] __attribute__((aligned(16)));
+static u8 g_sif_pckt_buffer[0x80] __attribute__((aligned(16))) __attribute__((no_reorder));
+static u8 g_sif_sys_buffer[0x40] __attribute__((aligned(16))) __attribute__((no_reorder));
+static sif_cmd_data_t g_sif_cmd_data_table __attribute__((no_reorder));
 
 static int _sceSifCmdIntrHdlr(void *userdata);
 
