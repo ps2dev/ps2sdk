@@ -47,6 +47,9 @@ int part_connect_mbr(struct block_device *bd)
     // the raw device.
     if (bd->sectorOffset != 0)
         return rval;
+    // Nor a partition block device: the one of an APA jail entry (below) starts at sector 0 too.
+    if (bd->parNr != 0)
+        return rval;
 
     // Allocate memory for MBR partition sector.
     pMbrBlock = AllocSysMemory(ALLOC_FIRST, sizeof(master_boot_record), NULL);
@@ -127,6 +130,14 @@ int part_connect_mbr(struct block_device *bd)
         g_part_bd[partIndex].sectorSize   = bd->sectorSize;
         g_part_bd[partIndex].sectorOffset = bd->sectorOffset + (u64)pMbrBlock->primary_partitions[i].first_lba;
         g_part_bd[partIndex].sectorCount  = pMbrBlock->primary_partitions[i].sector_count;
+        // 0x17 is the "APA jail" entry: a PS2 HDD that also carries an MBR (e.g. an exFAT partition next to APA)
+        // covers the APA area with it so that PC tools leave it alone. APA starts at sector 0, not at the entry's
+        // first LBA, so give this block device the whole disk: ps2hdd-bdm then finds APA (otherwise it gets the
+        // disk from sector 1 and hdd0: never mounts).
+        if (pMbrBlock->primary_partitions[i].partition_type == 0x17) {
+            g_part_bd[partIndex].sectorOffset = bd->sectorOffset;
+            g_part_bd[partIndex].sectorCount  = bd->sectorCount;
+        }
         bdm_connect_bd(&g_part_bd[partIndex]);
         mountCount++;
     }
