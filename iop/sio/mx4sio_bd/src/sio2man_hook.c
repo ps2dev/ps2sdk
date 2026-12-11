@@ -37,6 +37,7 @@ struct sio2man_hook_data
 {
     iop_library_t *m_lib;
     // Original sio2man function pointers
+    // Takes the SIO2 lock: pad_transfer_init (export 23), or the free channel at export 50 on sio2man 2.3
     psio2_transfer_init m_23_psio2_pad_transfer_init;
 #ifdef PORT_NR
     psio2_transfer m_25_psio2_transfer;
@@ -96,6 +97,7 @@ static void _sio2man_hook(iop_library_t *lib)
     switch (lib->version)
     {
         case IRX_VER(1, 2):
+        case IRX_VER(2, 3):
         case IRX_VER(2, 7):
         {
             int major_version;
@@ -109,6 +111,11 @@ static void _sio2man_hook(iop_library_t *lib)
             }
             g_hook_data[major_version - 1].m_lib = lib;
             g_hook_data[major_version - 1].m_23_psio2_pad_transfer_init  = lib->exports[23];
+            // sio2man 2.3 (the IOPRP of PS2 Linux and PSBBN) serves each client through its own request/ack bits of
+            // one event flag, and PADMAN polls through export 23 every frame: a second caller of export 23 can lose
+            // its request and wait forever. Export 50 has its own bits that no driver uses (same as mmceman does).
+            if (lib->version == IRX_VER(2, 3))
+                g_hook_data[major_version - 1].m_23_psio2_pad_transfer_init = lib->exports[50];
 #ifdef PORT_NR
             g_hook_data[major_version - 1].m_25_psio2_transfer           = ioplib_hookSameExportEntries(lib, 25, (major_version == 1) ? &_1_25_sio2_transfer : &_2_25_sio2_transfer);
 #endif
