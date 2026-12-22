@@ -32,6 +32,7 @@
 static const u8 openFlagArray[] = { 0, 4, 2, 6, 0, 0, 0, 0 };
 int pfsFioSema = 0;
 pfs_file_slot_t *pfsFileSlots;
+static u8 pfsNetFlagBuf[PFS_NET_FLAG_SIZE] __attribute__((aligned(4)));
 
 extern pfs_config_t pfsConfig;
 extern pfs_cache_t *pfsCacheBuf;
@@ -53,6 +54,37 @@ static s64 _seek(pfs_file_slot_t *fileSlot, s64 offset, int whence, int mode);
 static int _remove(pfs_mount_t *pfsMount, const char *path, int mode);
 static int mountDevice(pfs_block_device_t *blockDev, int fd, int unit, int flag);
 static void _sync(void);
+static u32 pfsGetNetFlagSector(pfs_mount_t *pfsMount, pfs_cache_t *parentInode, const char *name);
+
+static u32 pfsGetNetFlagSector(pfs_mount_t *pfsMount, pfs_cache_t *parentInode, const char *name)
+{
+	u32 sector = 0;
+	int rv = 0;
+	pfs_cache_t *etcInode;
+
+	if(!(pfsMount->flags & PFS_MOUNT_NET) || !parentInode || !name)
+		return 0;
+
+	if(strcmp(name, "access_flag") == 0)
+		sector = 0x1008;
+	else if(strcmp(name, "access_flag2") == 0)
+		sector = 0x100C;
+	else if(strcmp(name, "access_flag25") == 0)
+		sector = 0x1010;
+	else
+		return 0;
+
+	etcInode = pfsInodeGetFile(pfsMount, NULL, "/etc", &rv);
+	if(!etcInode)
+		return 0;
+
+	if((etcInode->u.inode->inode_block.subpart != parentInode->u.inode->inode_block.subpart) ||
+	   (etcInode->u.inode->inode_block.number != parentInode->u.inode->inode_block.number))
+		sector = 0;
+
+	pfsCacheFree(etcInode);
+	return sector;
+}
 
 ///////////////////////////////////////////////////////////////////////////////
 //	Function definitions
@@ -91,7 +123,8 @@ void pfsFioCloseFileSlot(pfs_file_slot_t *fileSlot)
 		if(pfsMount->flags & PFS_FIO_ATTR_WRITEABLE)
 			pfsCacheFlushAllDirty(pfsMount);
 	}
-	pfsCacheFree(fileSlot->block_pos.inode);
+	if(fileSlot->block_pos.inode)
+		pfsCacheFree(fileSlot->block_pos.inode);
 	pfsCacheFree(fileSlot->clink);
 	memset(fileSlot, 0, sizeof(pfs_file_slot_t));
 }
@@ -280,29 +313,34 @@ static int openFile(pfs_mount_t *pfsMount, pfs_file_slot_t *freeSlot, const char
 		}
 	}
 label:
-	pfsCacheFree(parentInode);
-	if ((result==0) && freeSlot && fileInode)
 	{
-		freeSlot->clink=fileInode;
-		if (openFlags & FIO_O_APPEND)
-			freeSlot->position = fileInode->u.inode->size;
-		else
-			freeSlot->position = 0;
-
-		result=pfsBlockInitPos(freeSlot->clink, &freeSlot->block_pos, freeSlot->position);
-		if (result==0)
+		u32 rawSector = (result == 0 && freeSlot && fileInode) ? pfsGetNetFlagSector(pfsMount, parentInode, file) : 0;
+		pfsCacheFree(parentInode);
+		if ((result==0) && freeSlot && fileInode)
 		{
-			if ((openFlags & FIO_O_WRONLY) &&
-			    (fileInode->u.inode->attr & PFS_FIO_ATTR_CLOSED)){
-				fileInode->u.inode->attr &= ~PFS_FIO_ATTR_CLOSED;
-				fileInode->flags |= PFS_CACHE_FLAG_DIRTY;
-				if (pfsMount->flags & PFS_FIO_ATTR_WRITEABLE)
-					pfsCacheFlushAllDirty(pfsMount);
+			freeSlot->clink=fileInode;
+			freeSlot->raw_sector=rawSector;
+			if (openFlags & FIO_O_APPEND)
+				freeSlot->position = rawSector ? PFS_NET_FLAG_SIZE : fileInode->u.inode->size;
+			else
+				freeSlot->position = 0;
+
+			result=rawSector ? 0 : pfsBlockInitPos(freeSlot->clink, &freeSlot->block_pos, freeSlot->position);
+			if (result==0)
+			{
+				if ((openFlags & FIO_O_WRONLY) &&
+				    (fileInode->u.inode->attr & PFS_FIO_ATTR_CLOSED)){
+					fileInode->u.inode->attr &= ~PFS_FIO_ATTR_CLOSED;
+					fileInode->flags |= PFS_CACHE_FLAG_DIRTY;
+					if (pfsMount->flags & PFS_FIO_ATTR_WRITEABLE)
+						pfsCacheFlushAllDirty(pfsMount);
+				}
+				if ((result=pfsFioCheckForLastError(pfsMount, result))==0)
+					return 0;
 			}
-			if ((result=pfsFioCheckForLastError(pfsMount, result))==0)
-				return 0;
+			freeSlot->raw_sector=0;
+			freeSlot->clink=NULL;
 		}
-		freeSlot->clink=NULL;
 	}
 
 	if(fileInode) pfsCacheFree(fileInode);
@@ -664,6 +702,38 @@ int pfsFioRead(iomanX_iop_file_t *f, void *buf, int size)
 		return result;
 	}
 
+	if (fileSlot->raw_sector != 0)
+	{
+		pfs_mount_t *pfsMount = fileSlot->clink->pfsMount;
+
+		if (fileSlot->position >= PFS_NET_FLAG_SIZE)
+			size = 0;
+		else if (fileSlot->position + (u64)size > PFS_NET_FLAG_SIZE)
+			size = (int)(PFS_NET_FLAG_SIZE - fileSlot->position);
+
+		if (size > 0)
+		{
+			int rawOff = (int)((fileSlot->raw_sector - 8) << 9);
+			result = iomanX_lseek(pfsMount->fd, rawOff, FIO_SEEK_SET);
+			if (result >= 0)
+				result = iomanX_read(pfsMount->fd, pfsNetFlagBuf, PFS_NET_FLAG_SIZE);
+			if (result == PFS_NET_FLAG_SIZE)
+			{
+				memcpy(buf, pfsNetFlagBuf + fileSlot->position, size);
+				fileSlot->position += size;
+				result = size;
+			}
+			else if (result >= 0)
+				result = -EIO;
+		}
+		else
+			result = 0;
+
+		result = pfsFioCheckForLastError(pfsMount, result);
+		SignalSema(pfsFioSema);
+		return result;
+	}
+
 	// Check bounds, adjust size if necessary
 	if(fileSlot->clink->u.inode->size <  (fileSlot->position + size))
 		size = (int)(fileSlot->clink->u.inode->size - fileSlot->position);
@@ -685,6 +755,63 @@ int pfsFioWrite(iomanX_iop_file_t *f, void *buf, int size)
 		return result;
 
 	pfsMount = fileSlot->clink->pfsMount;
+
+	if(fileSlot->raw_sector != 0)
+	{
+#ifdef PFS_SUPPORT_BHDD
+		if (strcmp(pfsMount->blockDev->devName, "bhdd") == 0)
+		{
+			SignalSema(pfsFioSema);
+			return -EBADF;
+		}
+#endif
+		if(fileSlot->position + (unsigned int)size < fileSlot->position)
+			result = -EINVAL;
+		else if(fileSlot->position >= PFS_NET_FLAG_SIZE)
+			result = 0;
+		else
+		{
+			if(fileSlot->position + (u64)size > PFS_NET_FLAG_SIZE)
+				size = (int)(PFS_NET_FLAG_SIZE - fileSlot->position);
+
+			if(size > 0)
+			{
+				int rawOff = (int)((fileSlot->raw_sector - 8) << 9);
+				result = PFS_NET_FLAG_SIZE;
+				if((fileSlot->position != 0) || (size != PFS_NET_FLAG_SIZE))
+				{
+					result = iomanX_lseek(pfsMount->fd, rawOff, FIO_SEEK_SET);
+					if(result >= 0)
+						result = iomanX_read(pfsMount->fd, pfsNetFlagBuf, PFS_NET_FLAG_SIZE);
+				}
+				if(result == PFS_NET_FLAG_SIZE)
+				{
+					memcpy(pfsNetFlagBuf + fileSlot->position, buf, size);
+					result = iomanX_lseek(pfsMount->fd, rawOff, FIO_SEEK_SET);
+					if(result >= 0)
+						result = iomanX_write(pfsMount->fd, pfsNetFlagBuf, PFS_NET_FLAG_SIZE);
+					if(result == PFS_NET_FLAG_SIZE)
+					{
+						fileSlot->position += size;
+						result = size;
+					}
+					else if(result >= 0)
+						result = -EIO;
+				}
+				else if(result >= 0)
+					result = -EIO;
+			}
+			else
+				result = 0;
+		}
+
+		if (pfsMount->flags & PFS_FIO_ATTR_WRITEABLE)
+			pfsCacheFlushAllDirty(pfsMount);
+
+		result = pfsFioCheckForLastError(pfsMount, result);
+		SignalSema(pfsFioSema);
+		return result;
+	}
 
 	if(fileSlot->position + (unsigned int)size < fileSlot->position)
 		result = -EINVAL;
@@ -727,12 +854,23 @@ static s64 _seek(pfs_file_slot_t *fileSlot, s64 offset, int whence, int mode)
 		startPos= fileSlot->position;
 		break;
 	case FIO_SEEK_END:
-		startPos = fileSlot->clink->u.inode->size;
+		startPos = fileSlot->raw_sector ? PFS_NET_FLAG_SIZE : fileSlot->clink->u.inode->size;
 		break;
 	default:
 		return -EINVAL;
 	}
 	newPos = startPos + offset;
+
+	if (fileSlot->raw_sector)
+	{
+		if (((offset < 0) && (startPos < newPos)) ||
+			((offset > 0) && (startPos > newPos)) ||
+			(PFS_NET_FLAG_SIZE < (u64)newPos))
+			return -EINVAL;
+
+		fileSlot->position = newPos;
+		return newPos;
+	}
 
 	if (((offset < 0) && (startPos < newPos)) ||
 		((offset > 0) && (startPos > newPos)) ||
@@ -921,6 +1059,11 @@ int	pfsFioDread(iomanX_iop_file_t *f, iox_dirent_t *dirent)
 			if(clink != NULL)
 			{
 				fioStatFiller(clink, &dirent->stat);
+				if(pfsGetNetFlagSector(pfsMount, fileSlot->clink, dirent->name) != 0)
+				{
+					dirent->stat.size = PFS_NET_FLAG_SIZE;
+					dirent->stat.hisize = 0;
+				}
 				pfsCacheFree(clink);
 			}
 
@@ -970,6 +1113,21 @@ int	pfsFioGetstat(iomanX_iop_file_t *f, const char *name, iox_stat_t *stat)
 	if(clink!=NULL)
 	{
 		fioStatFiller(clink, stat);
+		if(pfsMount->flags & PFS_MOUNT_NET)
+		{
+			char file[256];
+			int prv = 0;
+			pfs_cache_t *parentInode = pfsInodeGetParent(pfsMount, NULL, name, file, &prv);
+			if(parentInode != NULL)
+			{
+				if(pfsGetNetFlagSector(pfsMount, parentInode, file) != 0)
+				{
+					stat->size = PFS_NET_FLAG_SIZE;
+					stat->hisize = 0;
+				}
+				pfsCacheFree(parentInode);
+			}
+		}
 		pfsCacheFree(clink);
 	}
 
@@ -1292,6 +1450,12 @@ int pfsFioMount(iomanX_iop_file_t *f, const char *fsname, const char *devname, i
 	else {
 		if((rv=mountDevice(blockDev, fd, f->unit, flag)) < 0)
 			iomanX_close(fd);
+		else
+		{
+			const char *colon = strchr(devname, ':');
+			if(colon && strcmp(colon + 1, "__net") == 0)
+				pfsMountBuf[f->unit].flags |= PFS_MOUNT_NET;
+		}
 	}
 	SignalSema(pfsFioSema);
 	return rv;
