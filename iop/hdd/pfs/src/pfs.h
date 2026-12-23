@@ -41,6 +41,7 @@ typedef struct {
 	u32 aentryOffset;		// used for read offset
 	u64 position;			//
 	pfs_blockpos_t block_pos;	// current position into file
+	u32 raw_sector;			// non-zero for virtual raw-backed __net/etc/access_flag* files
 	pfs_unaligned_io_t unaligned;	// Contains unaligned data (data can only be read from the HDD in units of 512)
 } pfs_file_slot_t;
 
@@ -54,6 +55,8 @@ typedef struct {
 
 // mount flags
 #define PFS_MOUNT_BUSY				0x8000
+#define PFS_MOUNT_NET				0x4000
+#define PFS_NET_FLAG_SIZE			1024
 
 ///////////////////////////////////////////////////////////////////////////////
 //	Function declarations
