@@ -163,7 +163,7 @@ typedef struct _MPEGContext
 extern void _MPEG_Initialize(_MPEGContext *mc, int (*data_cb)(void *userdata), void *cb_user, int *eof_flag);
 extern void _MPEG_Destroy(void);
 extern int _MPEG_CSCImage(void *source, void *dest, int mbcount);
-extern void _MPEG_SetDefQM(int arg0);
+extern void _MPEG_SetDefQM(int iqm);
 extern void _MPEG_SetQM(int iqm);
 extern int _MPEG_GetMBAI(void);
 extern int _MPEG_GetMBType(void);
