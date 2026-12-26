@@ -29,7 +29,11 @@ int part_connect_gpt(struct block_device *bd)
 
     M_DEBUG("%s\n", __func__);
 
-    // Allocate scratch memory for parsing the partition table.
+    // Filter out partition sub-devices and only parse raw block devices.
+    if (bd->sectorOffset != 0 || bd->parNr != 0)
+        return -1;
+
+    // Allocate memory for parsing the partition table.
     buffer = AllocSysMemory(ALLOC_FIRST, 512 * 2, NULL);
     if (buffer == NULL)
     {
@@ -99,7 +103,9 @@ int part_connect_gpt(struct block_device *bd)
                 }
 
                 // Perform some sanity checks on the partition.
-                if (pGptPartitionEntry[x].first_lba < pGptHeader->first_lba || pGptPartitionEntry[x].last_lba > pGptHeader->last_lba)
+                if (pGptPartitionEntry[x].first_lba < pGptHeader->first_lba ||
+                    pGptPartitionEntry[x].last_lba > pGptHeader->last_lba ||
+                    pGptPartitionEntry[x].last_lba < pGptPartitionEntry[x].first_lba)
                 {
                     // Partition entry data appears to be corrupt.
                     M_DEBUG("Partition entry %d appears to be corrupt (lba bounds incorrect)\n", i);
@@ -144,7 +150,7 @@ int part_connect_gpt(struct block_device *bd)
                 g_part_bd[partIndex].parId        = 0;
                 g_part_bd[partIndex].sectorSize   = bd->sectorSize;
                 g_part_bd[partIndex].sectorOffset = bd->sectorOffset + pGptPartitionEntry[x].first_lba;
-                g_part_bd[partIndex].sectorCount  = pGptPartitionEntry[x].last_lba - pGptPartitionEntry[x].first_lba;
+                g_part_bd[partIndex].sectorCount  = (pGptPartitionEntry[x].last_lba - pGptPartitionEntry[x].first_lba) + 1;
                 bdm_connect_bd(&g_part_bd[partIndex]);
                 mountCount++;
             }
