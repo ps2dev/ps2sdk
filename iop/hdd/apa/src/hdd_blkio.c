@@ -116,7 +116,7 @@ static int hdd_blkio_fs_driver_mount_bd(int mount_info_index, struct block_devic
         return -1;
     }
     hddDevices[mount_info_index].status -= 1; // assume drive exists
-    hddDevices[mount_info_index].totalLBA = bd->sectorCount;
+    hddDevices[mount_info_index].totalLBA = (bd->sectorCount > 0xffffffff) ? 0xffffffff : (u32)bd->sectorCount;
     hddDevices[mount_info_index].partitionMaxSize = apaGetPartitionMax(hddDevices[mount_info_index].totalLBA);
     hddDevices[mount_info_index].status -= 1; // assume drive unlocked
     if (apaJournalRestore(mount_info_index) != 0)
