@@ -1240,6 +1240,9 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 #endif
     int i, res;
     u32 total_sectors_nonlba48, total_sectors_lba48;
+#ifdef ATA_ENABLE_BDM
+    u64 total_sectors_lba48_64;
+#endif
 
     /* Probe devices */
     if (!ata_dvrp_workaround) {
@@ -1309,7 +1312,13 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 
         /* Save the total sector counts before we overwrite ata_param with the value of Sony identify drive command. */
         total_sectors_nonlba48 = (ata_param[ATA_ID_SECTOTAL_HI] << 16) | ata_param[ATA_ID_SECTOTAL_LO];
-        if (ata_param[ATA_ID_48BIT_SECTOTAL_HI]) {
+#ifdef ATA_ENABLE_BDM
+        total_sectors_lba48_64 = ((u64)ata_param[ATA_ID_48BIT_SECTOTAL_UI] << 48) |
+                                 ((u64)ata_param[ATA_ID_48BIT_SECTOTAL_HI] << 32) |
+                                 ((u64)ata_param[ATA_ID_48BIT_SECTOTAL_MI] << 16) |
+                                 (u64)ata_param[ATA_ID_48BIT_SECTOTAL_LO];
+#endif
+        if (ata_param[ATA_ID_48BIT_SECTOTAL_HI] || ata_param[ATA_ID_48BIT_SECTOTAL_UI]) {
             total_sectors_lba48 = 0xffffffff;
         } else {
             total_sectors_lba48 = (ata_param[ATA_ID_48BIT_SECTOTAL_MI] << 16) | ata_param[ATA_ID_48BIT_SECTOTAL_LO];
@@ -1356,6 +1365,9 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
                     M_PRINTF("LBA48-capable DVRP firmware detected, disabling the workaround\n");
                     ata_dvrp_workaround = 0;
                     devinfo[i].total_sectors_lba48 = total_sectors_nonlba48;
+#ifdef ATA_ENABLE_BDM
+                    total_sectors_lba48_64 = total_sectors_nonlba48;
+#endif
                 } else {
                     devinfo[i].total_sectors_lba48 = total_sectors_lba48;
                 }
@@ -1377,7 +1389,7 @@ static int ata_init_devices(ata_devinfo_t *devinfo)
 #endif
 
 #ifdef ATA_ENABLE_BDM
-        g_ata_bd[i].sectorCount = devinfo[i].total_sectors_lba48;
+        g_ata_bd[i].sectorCount = devinfo[i].lba48 ? total_sectors_lba48_64 : devinfo[i].total_sectors;
         bdm_connect_bd(&g_ata_bd[i]);
 #endif
     }
