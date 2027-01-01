@@ -1285,7 +1285,7 @@ int mcman_correctdata(void *buf, void *ecc)
 		// Unofficial: return error if out of bounds
 		if (xor2 >= 0x80)
 			return -3;
-		p[xor2] ^= 1 << (xor0 >> 4);
+		((u8 *)buf)[xor2] ^= 1 << (xor0 >> 4);
 		return -1;
 	}
 
