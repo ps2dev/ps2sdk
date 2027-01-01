@@ -1,0 +1,27 @@
+var struct_thbase___t_c_b =
+[
+    [ "link", "struct_thbase___t_c_b.html#ad23ad0989dcf277205d779220597da10", null ],
+    [ "tag", "struct_thbase___t_c_b.html#acaa9911fa401dc86949b4700e94e3c87", null ],
+    [ "ThreadID", "struct_thbase___t_c_b.html#ae2e7ed16dae518ce7d94477da057dc31", null ],
+    [ "status", "struct_thbase___t_c_b.html#ab38bd338e2e556f2dadb5b1328f81393", null ],
+    [ "unknown4", "struct_thbase___t_c_b.html#a3d8515dd92626992887faee666cce554", null ],
+    [ "priority", "struct_thbase___t_c_b.html#a6a99b9a00712afbbac800a7ccf19fe1f", null ],
+    [ "regs", "struct_thbase___t_c_b.html#a62eaba920815d2bd453317ad2e162c5f", null ],
+    [ "unknown6", "struct_thbase___t_c_b.html#ade8c5c708ecc113377aba2a471a1e8a4", null ],
+    [ "unknown7", "struct_thbase___t_c_b.html#a5844030cf245f01de79cf8cea4e0f8bc", null ],
+    [ "WaitType", "struct_thbase___t_c_b.html#a359f4f1e444d7b91613b22c9ece6b7bb", null ],
+    [ "unknown8", "struct_thbase___t_c_b.html#af1d21ea507dc91ad924690511e095d19", null ],
+    [ "WaitID", "struct_thbase___t_c_b.html#a62f743eb207b7b5faceb8ea1ccad6e5c", null ],
+    [ "next", "struct_thbase___t_c_b.html#aeefe09ff636432929afdc4ff28f95c92", null ],
+    [ "unknown9", "struct_thbase___t_c_b.html#a475aeac9a40787e8934d7a588fe7bbf9", null ],
+    [ "unknown10", "struct_thbase___t_c_b.html#a14e83278ca9f1c6d4e00d35943934c54", null ],
+    [ "init_priority", "struct_thbase___t_c_b.html#afcc67d750cdaddc3fd56a07860eab9cf", null ],
+    [ "clock_high", "struct_thbase___t_c_b.html#a285781c46e697c1bc1e18941a4bf4b94", null ],
+    [ "clock_low", "struct_thbase___t_c_b.html#ac13e38bd9a1707833ef3d03845249534", null ],
+    [ "EntryPoint", "struct_thbase___t_c_b.html#a5d2093d7c459830e178f1fc131c26c7b", null ],
+    [ "stack", "struct_thbase___t_c_b.html#aec6a485e4d2fb465a955a01b8e07ead4", null ],
+    [ "StackSize", "struct_thbase___t_c_b.html#a3d2581b9f9e282a5ec1317614982f0dd", null ],
+    [ "gp", "struct_thbase___t_c_b.html#acf8f417ed22f65c4cb0b64a50edb553c", null ],
+    [ "attr", "struct_thbase___t_c_b.html#a1526e891dee14b1423ddc5d649c8a58e", null ],
+    [ "option", "struct_thbase___t_c_b.html#a1fdd9f7284cb38a771f8415e54632817", null ]
+];
