@@ -459,10 +459,9 @@ unsigned int _MPEG_NextStartCode(void)
     return _MPEG_ShowBits(32);
 }
 
-void _MPEG_SetDefQM(int arg0)
+void _MPEG_SetDefQM(int iqm)
 {
-    (void)arg0;
-    const qword_t *q;
+    const qword_t *q = (const qword_t *)(iqm ? s_QmNonIntra : s_QmIntra);
     int i;
 
     _ipu_suspend();
@@ -470,7 +469,6 @@ void _MPEG_SetDefQM(int arg0)
     while (*R_EE_IPU_CTRL & IPU_CTRL_BUSY)
         ;
 
-    q = (const qword_t *)s_QmIntra;
     for (i = 0; i < 4; i++) {
 #ifdef _EE
         __asm__ __volatile__(
@@ -484,25 +482,7 @@ void _MPEG_SetDefQM(int arg0)
 #endif
     }
 
-    *R_EE_IPU_CMD = IPU_COMMAND_SETIQ;
-    while (*R_EE_IPU_CTRL & IPU_CTRL_BUSY)
-        ;
-
-    q = (const qword_t *)s_QmNonIntra;
-    for (i = 0; i < 4; i++) {
-#ifdef _EE
-        __asm__ __volatile__(
-            "lq $2, 0(%0)    \n"
-            "sq $2, 0(%1)    \n"
-            :
-            : "d"(&q[i]), "d"(A_EE_IPU_in_FIFO)
-            : "2");
-#else
-        *(qword_t *)A_EE_IPU_in_FIFO = q[i];
-#endif
-    }
-
-    *R_EE_IPU_CMD = IPU_COMMAND_SETIQ | 0x08000000;
+    *R_EE_IPU_CMD = IPU_COMMAND_SETIQ | iqm << 27;
     while (*R_EE_IPU_CTRL & IPU_CTRL_BUSY)
         ;
 
