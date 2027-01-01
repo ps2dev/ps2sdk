@@ -74,7 +74,7 @@ jobs:
         platforms: ${{ matrix.platform.container-platform }}
         labels: ${{ steps.meta.outputs.labels }}
         tags: ghcr.io/${{ github.repository }}
-        outputs: type=image,name-canonical=true,push=true
+        outputs: type=image,push-by-digest=true,name-canonical=true,push=true
         build-args: ${{ env.BUILD_ARGS_LIST_NEWLINES }}
 
     - name: Export digest
